@@ -1,0 +1,10 @@
+{
+  "id": "evt_3dHw9QnR6pZa",
+  "type": "payment.refunded",
+  "created": 1764320400,
+  "data": {
+    "order_id": "ord_5f2b9c1e7d3a8046",
+    "amount": 12500,
+    "currency": "XAF"
+  }
+}

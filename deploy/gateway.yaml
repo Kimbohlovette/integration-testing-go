@@ -1,0 +1,43 @@
+# The gateway is the only way in from the internet. Its tests load this
+# exact file, so a mistake here fails the tests instead of production.
+
+listen: ":8080"
+
+# Where the services behind the gateway live (docker compose names).
+upstreams:
+  orders: http://orders:8081
+  payments: http://payments:8083
+
+routes:
+  - prefix: /orders
+    upstream: orders
+    methods: [GET, POST]
+  # The payment provider calls this. It has no user login: the payments
+  # service checks the webhook signature instead.
+  - prefix: /webhooks/provider
+    upstream: payments
+    methods: [POST]
+    public: true
+
+# Never reachable from outside, even when a route above would match.
+blocked_prefixes:
+  - /internal/
+
+auth:
+  # Users send "Authorization: Bearer <JWT>", signed with HS256.
+  secret_env: GATEWAY_JWT_SECRET
+  # The gateway puts the user ID from the token in this header. Services
+  # trust it, so the gateway always removes any copy sent by the client.
+  user_header: X-User-Id
+
+rate_limit:
+  requests_per_minute: 60 # per user, or per IP address on public routes
+
+# How long to wait for a service before answering 504.
+upstream_timeout: 2s
+
+# Only retry methods that are safe to repeat. A retried POST could create
+# two orders.
+retry:
+  methods: [GET]
+  attempts: 2
