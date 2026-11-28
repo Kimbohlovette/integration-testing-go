@@ -1,0 +1,39 @@
+# How the cleanup job could run on Kubernetes. docker compose runs it in a
+# loop instead (see docker-compose.yml). This file isn't used by the tests.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cleanup
+spec:
+  # 2 a.m. shop time. Without timeZone, the schedule is read in the time
+  # zone of the cluster's controller, usually UTC: that would be 3 a.m. in
+  # Douala.
+  schedule: "0 2 * * *"
+  timeZone: Africa/Douala
+  # If last night's run is still going, don't start a second one. The job's
+  # advisory lock would stop it anyway, but there's no reason to try.
+  concurrencyPolicy: Forbid
+  # Kubernetes may still start the job twice now and then. That's fine: the
+  # job is safe to run twice.
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: cleanup
+              # The image the Dockerfile builds, pushed to your registry.
+              image: integration-testing-go:dev
+              command: ["cleanup", "-once"]
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: orders-db
+                      key: url
+                - name: AMQP_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: rabbitmq
+                      key: url

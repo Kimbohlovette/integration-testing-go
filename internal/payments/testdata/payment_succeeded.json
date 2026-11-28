@@ -1,0 +1,10 @@
+{
+  "id": "evt_8sKq2LmT4vXy",
+  "type": "payment.succeeded",
+  "created": 1764316800,
+  "data": {
+    "order_id": "ord_5f2b9c1e7d3a8046",
+    "amount": 12500,
+    "currency": "XAF"
+  }
+}

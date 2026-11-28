@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package stock.v1;
+
+option go_package = "github.com/Kimbohlovette/integration-testing-go/gen/stock/v1;stockv1";
+
+// StockService keeps count of how many of each item the shop has.
+service StockService {
+  // GetStock returns how many of one item are left.
+  rpc GetStock(GetStockRequest) returns (GetStockResponse);
+
+  // Reserve takes items out of stock for an order. Calling it again with the
+  // same order_id changes nothing, so callers can retry safely.
+  rpc Reserve(ReserveRequest) returns (ReserveResponse);
+
+  // ListStock returns every item, for the catalog page.
+  rpc ListStock(ListStockRequest) returns (ListStockResponse);
+}
+
+message GetStockRequest {
+  string item = 1;
+}
+
+message GetStockResponse {
+  string item = 1;
+  int32 available = 2;
+}
+
+message ReserveRequest {
+  string order_id = 1;
+  string item = 2;
+  int32 quantity = 3;
+}
+
+message ReserveResponse {
+  // How many of the item are left after this reservation.
+  int32 remaining = 1;
+}
+
+message ListStockRequest {}
+
+message ListStockResponse {
+  repeated Item items = 1;
+}
+
+message Item {
+  string item = 1;
+  int32 available = 2;
+  string description = 3;
+}

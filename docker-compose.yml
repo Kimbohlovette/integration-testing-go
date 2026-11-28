@@ -1,0 +1,150 @@
+# The whole shop on your laptop:
+#
+#   docker compose up --build --wait
+#
+# Then:
+#   - the gateway is on http://localhost:8080 (the only way in)
+#   - Mailpit shows the receipt emails on http://localhost:8025
+#   - RabbitMQ's web page is on http://localhost:15672 (guest / guest)
+#
+# The secrets below are for this laptop setup only.
+
+x-shop: &shop
+  build: .
+  image: integration-testing-go:dev
+
+x-wait-for-postgres: &wait-for-postgres
+  condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+    volumes:
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "shop"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "8025:8025"
+
+  stock:
+    <<: *shop
+    command: ["stock"]
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/stock?sslmode=disable
+      STOCK_TOKEN: dev-stock-token
+    depends_on:
+      postgres: *wait-for-postgres
+
+  orders:
+    <<: *shop
+    command: ["orders"]
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/orders?sslmode=disable
+      STOCK_ADDR: stock:9090
+      STOCK_TOKEN: dev-stock-token
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      postgres: *wait-for-postgres
+      rabbitmq:
+        condition: service_healthy
+      stock:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  notifications:
+    <<: *shop
+    command: ["notifications"]
+    # It exits when it can't send an email, so the message comes back.
+    # Docker starts it again.
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/notifications?sslmode=disable
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672/
+      SMTP_ADDR: mailpit:1025
+    depends_on:
+      postgres: *wait-for-postgres
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  payments:
+    <<: *shop
+    command: ["payments"]
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/payments?sslmode=disable
+      ORDERS_URL: http://orders:8081
+      WEBHOOK_SECRET: whsec_dev_change_me
+    depends_on:
+      postgres: *wait-for-postgres
+      orders:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8083/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The gateway starts last. Once you can reach it, everything behind it is
+  # ready, including the notifications queue.
+  gateway:
+    <<: *shop
+    command: ["gateway", "-config", "/etc/shop/gateway.yaml"]
+    environment:
+      GATEWAY_JWT_SECRET: dev-jwt-secret-change-me
+    ports:
+      - "8080:8080"
+    depends_on:
+      orders:
+        condition: service_healthy
+      payments:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The nightly job. Here it waits until 02:00 Douala time in a loop.
+  # To run it now: docker compose run --rm cleanup cleanup -once
+  cleanup:
+    <<: *shop
+    command: ["cleanup"]
+    environment:
+      DATABASE_URL: postgres://shop:shop@postgres:5432/orders?sslmode=disable
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672/
+      CLEANUP_AT: "02:00"
+      CLEANUP_TZ: Africa/Douala
+    depends_on:
+      orders:
+        condition: service_healthy
