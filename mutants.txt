@@ -1,0 +1,6 @@
+RED (good)  cleanup without the advisory lock -> TestOnlyOneCopyRunsAtATime
+      job_test.go:132: the second copy ran too: {Cancelled:1 Skipped:false}
+RED (good)  stock answers the slow call with Internal -> TestServerStopsWhenTheCallerGivesUp
+      stock_test.go:154: got Internal, want DeadlineExceeded
+
+problems: 0
