@@ -104,6 +104,8 @@ func TestOnlyOneCopyRunsAtATime(t *testing.T) {
 
 	// Pause the first copy inside its run, while it holds the lock.
 	inside, release := make(chan struct{}), make(chan struct{})
+	letGo := sync.OnceFunc(func() { close(release) })
+	defer letGo() // if the test fails early, don't leave the first copy stuck
 	var once sync.Once
 	job.beforeBatch = func(int) error {
 		once.Do(func() { close(inside) })
@@ -130,7 +132,7 @@ func TestOnlyOneCopyRunsAtATime(t *testing.T) {
 		t.Fatalf("the second copy ran too: %+v", res)
 	}
 
-	close(release)
+	letGo()
 	if got := <-first; got.err != nil || got.res.Cancelled != 1 {
 		t.Fatalf("first copy: %+v, %v; want 1 cancelled", got.res, got.err)
 	}
