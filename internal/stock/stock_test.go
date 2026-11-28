@@ -142,6 +142,7 @@ func TestServerStopsWhenTheCallerGivesUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = lock.Rollback(ctx) }() // if the test fails early, don't keep the row locked
 	if _, err := lock.Exec(ctx, `SELECT 1 FROM stock WHERE item = 'apple' FOR UPDATE`); err != nil {
 		t.Fatal(err)
 	}
