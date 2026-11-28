@@ -16,7 +16,7 @@ You need Go 1.26 or newer, and Docker.
 
     go test ./...
 
-The tests start real Postgres and RabbitMQ containers with Testcontainers, and remove them when they finish. The first run downloads the images, so it's slower than the next ones. On GitHub's runners the whole run takes about TIMING.
+The tests start real Postgres and RabbitMQ containers with Testcontainers, and remove them when they finish. The first run downloads the images, so it's slower than the next ones. On a GitHub runner, the first run, with the race detector on, took about a minute. A second run, without it and with the images already there, took about 20 seconds.
 
 Each test package shares one Postgres container between its tests, but every test gets its own new database, so tests don't see each other's data. The RabbitMQ tests do the same thing with queue names.
 

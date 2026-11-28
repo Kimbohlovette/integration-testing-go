@@ -45,7 +45,7 @@ func logCalls(log *slog.Logger) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
 		resp, err := handler(ctx, req)
-		log.Info("call", "method", info.FullMethod, "code", status.Code(err).String(), "took", time.Since(start))
+		log.Info("call", "method", info.FullMethod, "code", status.Code(err).String(), "took", time.Since(start).Round(time.Microsecond).String())
 		return resp, err
 	}
 }
